@@ -468,47 +468,39 @@ class LidoFormatter extends BaseFormatter {
     //   └─ End: lido:repositoryWrap
 
     //   ├─ lido:displayStateEditionWrap
-    const conditionDe = this.extractTextAndCitation(languageData.de.condition);
-    const conditionEn = this.extractTextAndCitation(languageData.en.condition);
+    // The edition's reference (e.g. VD16) is part of displayEdition, not a
+    // separate lido:sourceStateEdition: it belongs to the edition only.
+    const conditionDe = this.splitStateEdition(languageData.de.condition);
+    const conditionEn = this.splitStateEdition(languageData.en.condition);
 
-    if (conditionDe.text || conditionEn.text) {
+    if (conditionDe.state || conditionEn.state) {
       const displayStateEditionWrap = objectIdentificationWrap
         .ele('lido:displayStateEditionWrap');
 
-      // Split by semicolon: "I. Zustand; Auflage a)" -> state and edition
-      const splitConditionDe = conditionDe.text.split(';').map((s) => s.trim());
-      const splitConditionEn = conditionEn.text.split(';').map((s) => s.trim());
-
-      // displayState (before semicolon)
-      if (splitConditionDe[0]) {
+      // displayState
+      if (conditionDe.state) {
         displayStateEditionWrap.ele('lido:displayState', {
           'xml:lang': 'de',
-        }).txt(splitConditionDe[0]);
+        }).txt(conditionDe.state);
       }
 
-      if (splitConditionEn[0]) {
+      if (conditionEn.state) {
         displayStateEditionWrap.ele('lido:displayState', {
           'xml:lang': 'en',
-        }).txt(splitConditionEn[0]);
+        }).txt(conditionEn.state);
       }
 
-      // displayEdition (after semicolon)
-      if (splitConditionDe[1]) {
+      // displayEdition (including its reference)
+      if (conditionDe.edition) {
         displayStateEditionWrap.ele('lido:displayEdition', {
           'xml:lang': 'de',
-        }).txt(splitConditionDe[1]);
+        }).txt(conditionDe.edition);
       }
 
-      if (splitConditionEn[1]) {
+      if (conditionEn.edition) {
         displayStateEditionWrap.ele('lido:displayEdition', {
           'xml:lang': 'en',
-        }).txt(splitConditionEn[1]);
-      }
-
-      // sourceStateEdition
-      if (conditionDe.citation !== '') {
-        displayStateEditionWrap.ele('lido:sourceStateEdition')
-          .txt(conditionDe.citation);
+        }).txt(conditionEn.edition);
       }
     }
     //   └─ End: lido:displayStateEditionWrap
@@ -1605,6 +1597,44 @@ class LidoFormatter extends BaseFormatter {
         citation: deParsed.citation || enParsed.citation,
       };
     });
+  }
+
+  /**
+   * Split a condition text into state and edition, separated by the first
+   * semicolon or line break. A reference block after a
+   * blank line (e.g. VD16 number) is appended to the edition without brackets;
+   * without an edition it is omitted.
+   * @param {string} text - Condition text, e.g. "Einziger Zustand; Auflage c?)\n\n[VD16 B 4499]"
+   * @returns {{state: string, edition: string}}
+   * @example
+   * // Input: "Einziger Zustand; Auflage c?)\n\n[VD16 B 4499]"
+   * // Output: { state: "Einziger Zustand", edition: "Auflage c?), VD16 B 4499" }
+   */
+  splitStateEdition(text) {
+    if (!text) return { state: '', edition: '' };
+
+    const normalize = (s) => s.replace(/\s+/g, ' ').trim();
+
+    // Reference block follows the condition after a blank line
+    const [main, ...referenceParts] = text.split(/\n\s*\n/);
+
+    // Strip markdown links and brackets: "[VD16 B 4499]" -> "VD16 B 4499",
+    // "[Melanchthon 1564](https://...)" -> "Melanchthon 1564"
+    const reference = normalize(referenceParts.join(' ')
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/\[([^\]]+)\]/g, '$1'));
+
+    // "I. Zustand; Auflage a)" or "Einziger Zustand\n1. Auflage" -> state and edition
+    const condition = main.trim();
+    const separatorIndex = condition.search(/[;\n]/);
+    const state = normalize(separatorIndex === -1 ? condition : condition.slice(0, separatorIndex));
+    const edition = separatorIndex === -1 ? '' : normalize(condition.slice(separatorIndex + 1));
+
+    // The reference belongs to the edition; without an edition it is omitted
+    return {
+      state,
+      edition: edition && reference ? `${edition}, ${reference}` : edition,
+    };
   }
 
   /**
