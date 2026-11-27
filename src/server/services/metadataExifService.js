@@ -19,7 +19,12 @@ const API_KEY = process.env.METADATA_EXIF_API_KEY || '';
  * @param {string} params.resourceId - Resource identifier with .tif extension
  * @param {string} [params.subImageType] - Optional sub-image type (e.g. overall)
  * @param {string} [params.lang='de'] - Language
- * @returns {Promise<Object|null>} Parsed JSON response or null on failure
+ * @returns {Promise<Object|null>} Parsed JSON response, or null when the API
+ *   reports that there is no metadata for the image (HTTP 4xx, e.g. 404
+ *   "Image file not found")
+ * @throws {Error} On network errors, server errors (HTTP 5xx) or an invalid
+ *   response body. These are usually transient, so callers must not mistake
+ *   them for missing metadata.
  */
 async function fetchImageMetadata(params) {
   const queryParams = new URLSearchParams({
@@ -36,18 +41,24 @@ async function fetchImageMetadata(params) {
 
   const url = `${API_BASE_URL}?${queryParams.toString()}`;
 
-  try {
-    const response = await fetch(url, {
-      headers: {
-        'Content-Type': 'application/json',
-        'X-API-KEY': API_KEY,
-      },
-    });
-    if (!response.ok) return null;
-    return await response.json();
-  } catch (e) {
-    return null;
+  const response = await fetch(url, {
+    headers: {
+      'Content-Type': 'application/json',
+      'X-API-KEY': API_KEY,
+    },
+  });
+
+  // A 4xx answer is the API's definite statement that there is no metadata
+  // for this image; repeating the request would give the same result.
+  if (response.status >= 400 && response.status < 500) return null;
+
+  if (!response.ok) {
+    throw new Error(
+      `Metadata API responded with HTTP ${response.status} for ${params.resourceId}`,
+    );
   }
+
+  return response.json();
 }
 
 /**
@@ -55,6 +66,8 @@ async function fetchImageMetadata(params) {
  * @param {Object} images - The images object from languageData (keyed by category)
  * @param {string} entityType - Entity type (PAINTING, GRAPHIC, DRAWING)
  * @returns {Promise<Object>} Map of imageId → metadata
+ * @throws {Error} When the metadata of any image could not be fetched
+ *   (see fetchImageMetadata)
  */
 async function fetchAllImageMetadata(images, entityType) {
   const metadataMap = {};

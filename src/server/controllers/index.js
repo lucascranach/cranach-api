@@ -280,7 +280,9 @@ function getSingleItem(mappings) {
         }
       }
 
-      // Fetch image metadata from external API for LIDO format
+      // Fetch image metadata from external API for LIDO format.
+      // If it cannot be fetched, the export is aborted: falling back would
+      // silently put wrong rights holders and credit lines into the LIDO file.
       let imageMetadataMap = {};
       if (fetchBothLanguages && data.results && data.results.length > 0) {
         const primaryResult = data.results[0].data;
@@ -291,7 +293,13 @@ function getSingleItem(mappings) {
           );
         } catch (error) {
           // eslint-disable-next-line no-console
-          console.error('Failed to fetch image metadata:', error);
+          console.error(`Failed to fetch image metadata for ${id}:`, error);
+          res.status(502).json({
+            success: false,
+            error: `The image metadata of ${id} could not be fetched, so it cannot be exported as LIDO.`,
+            message: error.message,
+          });
+          return;
         }
       }
 
