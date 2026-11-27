@@ -533,12 +533,16 @@ class LidoFormatter extends BaseFormatter {
     // shortened, a "[...]" marker and the language-specific CDA work link are
     // appended so readers can continue with the full text on lucascranach.org.
     const descriptionMaxLength = isDrawing ? 1100 : 500;
+    const originalDescriptionDe = splitDe.description;
+    const originalDescriptionEn = splitEn.description;
     splitDe.description = this.truncateWithCdaLink(
       splitDe.description, descriptionMaxLength, `${baseUrl}/de/${inventoryNumber}`,
     );
     splitEn.description = this.truncateWithCdaLink(
       splitEn.description, descriptionMaxLength, `${baseUrl}/en/${inventoryNumber}`,
     );
+    const isTruncatedDe = splitDe.description !== originalDescriptionDe;
+    const isTruncatedEn = splitEn.description !== originalDescriptionEn;
 
     //   │  ├─ lido:objectDescriptionSet (general description - one per paragraph)
     const deParagraphs = splitDe.description
@@ -636,24 +640,29 @@ class LidoFormatter extends BaseFormatter {
     // block only lists abbreviations of the research literature, not sources, so it
     // is left out there. Only the German text is evaluated: some English print
     // descriptions carry an unrelated appendix after a footnote separator.
+    // Once a description has been shortened (and points to the full text on
+    // lucascranach.org), no further text from it is exported: its sources
+    // block (literature, book editions) is left out for that language.
     const isPrint = languageData.de.classification === 'Druckgrafik';
     const skipSources = isPrint && Boolean(splitDe.footnotes);
+    const sourcesDe = isTruncatedDe ? '' : splitDe.sources;
+    const sourcesEn = isTruncatedEn ? '' : splitEn.sources;
 
-    if (!skipSources && (splitDe.sources || splitEn.sources)) {
+    if (!skipSources && (sourcesDe || sourcesEn)) {
       const sourcesDescriptionSet = objectDescriptionWrap.ele('lido:objectDescriptionSet', {
         'lido:type': 'Quellen',
       });
 
-      if (splitDe.sources) {
+      if (sourcesDe) {
         sourcesDescriptionSet.ele('lido:descriptiveNoteValue', {
           'xml:lang': 'de',
-        }).txt(splitDe.sources);
+        }).txt(sourcesDe);
       }
 
-      if (splitEn.sources) {
+      if (sourcesEn) {
         sourcesDescriptionSet.ele('lido:descriptiveNoteValue', {
           'xml:lang': 'en',
-        }).txt(splitEn.sources);
+        }).txt(sourcesEn);
       }
     }
 
