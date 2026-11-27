@@ -829,9 +829,25 @@ class LidoFormatter extends BaseFormatter {
       }
     });
 
+    // In TMS, the records of print exemplars (Abzüge) sometimes carry an
+    // "artist" of their own. It is not shown in the CDA and would wrongly end up
+    // as "Herstellung" (production) here, so for prints the artists of the
+    // exemplar itself (involved_persons, not overwritten by the referenced
+    // object) are left out; artists of the Werknormdatensatz, merged into
+    // involved_persons_referenced, are kept. An artist entry identical in both
+    // records would be left out as well, which does not occur in the data.
+    // Drawings keep their artists.
+    const exemplarArtists = new Set(
+      (isPrint ? involvedPersonsDe : [])
+        .filter((person) => person.roleType === 'ARTIST')
+        .map((person) => JSON.stringify(person)),
+    );
+    const isExemplarArtist = (person) => exemplarArtists.has(JSON.stringify(person));
+
     // Group persons by role type (ARTIST, PRINTER, PRINTMAKER, etc.)
     const personsByRoleTypeReferenced = {};
     involvedPersonsReferencedDe.forEach((person, index) => {
+      if (isExemplarArtist(person)) return;
       const { roleType } = person;
       if (!personsByRoleTypeReferenced[roleType]) {
         personsByRoleTypeReferenced[roleType] = [];
